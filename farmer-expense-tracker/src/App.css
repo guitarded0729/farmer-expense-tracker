@@ -40,6 +40,8 @@
 
 .form-input, .form-select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 10px 14px;
   font-size: 16px; /* 16px prevents iOS auto-zoom on input focus */
   font-family: inherit;
@@ -79,7 +81,9 @@
   touch-action: manipulation;
   transition: all 0.15s ease;
   user-select: none;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
 }
 
 .btn:hover {

@@ -12,7 +12,7 @@ export default function CreatePrimaryFarmerGate({
   REGION_OPTIONS = [],
   SCALE_OPTIONS = []
 }) {
-  const { t, lang, setLang } = useTranslation();
+  const { t, lang, setLang, languages } = useTranslation();
   const [mode, setMode] = useState(farmers && farmers.length > 0 ? 'login' : 'register');
   const [selectedFarmerId, setSelectedFarmerId] = useState(farmers && farmers.length > 0 ? farmers[0].id : '');
 
@@ -77,8 +77,11 @@ export default function CreatePrimaryFarmerGate({
           value={lang}
           onChange={(e) => setLang(e.target.value)}
         >
-          <option value="en">🌐 English</option>
-          <option value="hi">🌐 हिन्दी</option>
+          {languages.map((language) => (
+            <option key={language.code} value={language.code}>
+              🌐 {language.fullLabel}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -133,11 +136,15 @@ export default function CreatePrimaryFarmerGate({
                 value={selectedFarmerId}
                 onChange={(e) => setSelectedFarmerId(e.target.value)}
               >
-                {farmers.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    👨‍🌾 {f.name} — {f.farmName} ({f.role})
-                  </option>
-                ))}
+                {farmers.map((f) => {
+                  const displayName = (f.name || '').trim() || t('common.unnamed_farmer');
+                  const roleText = f.role ? (t(`options.roles.${f.role}`) !== `options.roles.${f.role}` ? t(`options.roles.${f.role}`) : f.role) : '';
+                  return (
+                    <option key={f.id} value={f.id}>
+                      👨‍🌾 {displayName} — {f.farmName} ({roleText})
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -156,7 +163,7 @@ export default function CreatePrimaryFarmerGate({
               <input
                 className="form-input"
                 style={{ borderRadius: 'var(--radius-md)' }}
-                placeholder="e.g. Ramesh Kumar"
+                placeholder={t('onboarding.name_placeholder')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -167,7 +174,7 @@ export default function CreatePrimaryFarmerGate({
               <input
                 className="form-input"
                 style={{ borderRadius: 'var(--radius-md)' }}
-                placeholder="e.g. Green Valley Plot 4A"
+                placeholder={t('onboarding.farm_name_placeholder')}
                 value={farmName}
                 onChange={(e) => setFarmName(e.target.value)}
               />
@@ -177,10 +184,10 @@ export default function CreatePrimaryFarmerGate({
               <div>
                 <span className="form-label">{t('onboarding.role')}</span>
                 <select className="form-select" style={{ borderRadius: 'var(--radius-md)' }} value={role} onChange={(e) => setRole(e.target.value)}>
-                  <option value="Primary Operator">Primary Operator</option>
-                  <option value="Co-Farmer">Co-Farmer</option>
-                  <option value="Partner / Investor">Partner / Investor</option>
-                  <option value="Landowner">Landowner</option>
+                  <option value="Primary Operator">{t('options.roles.Primary Operator')}</option>
+                  <option value="Co-Farmer">{t('options.roles.Co-Farmer')}</option>
+                  <option value="Partner / Investor">{t('options.roles.Partner / Investor')}</option>
+                  <option value="Landowner">{t('options.roles.Landowner')}</option>
                 </select>
               </div>
 
@@ -188,7 +195,11 @@ export default function CreatePrimaryFarmerGate({
                 <span className="form-label">{t('onboarding.holding')}</span>
                 <select className="form-select" style={{ borderRadius: 'var(--radius-md)' }} value={scale} onChange={(e) => setScale(e.target.value)}>
                   <option value="">{t('onboarding.select_scale')}</option>
-                  {SCALE_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {SCALE_OPTIONS.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`options.scales.${s}`) !== `options.scales.${s}` ? t(`options.scales.${s}`) : s}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -203,9 +214,11 @@ export default function CreatePrimaryFarmerGate({
               >
                 <option value="">{t('onboarding.select_category')}</option>
                 {CATEGORY_OPTIONS.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>
+                    {t(`options.categories.${c}`) !== `options.categories.${c}` ? t(`options.categories.${c}`) : c}
+                  </option>
                 ))}
-                <option value="OTHER">+ Enter Custom Category...</option>
+                <option value="OTHER">{t('onboarding.custom_category_option')}</option>
               </select>
             </div>
 
@@ -215,7 +228,7 @@ export default function CreatePrimaryFarmerGate({
                 <input
                   className="form-input"
                   style={{ borderRadius: 'var(--radius-md)' }}
-                  placeholder="e.g. Sugarcane & Herbs"
+                  placeholder={t('onboarding.custom_category_placeholder')}
                   value={customCategory}
                   onChange={(e) => setCustomCategory(e.target.value)}
                 />
@@ -232,7 +245,9 @@ export default function CreatePrimaryFarmerGate({
               >
                 <option value="">{t('onboarding.select_region')}</option>
                 {REGION_OPTIONS.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                  <option key={r} value={r}>
+                    {t(`options.regions.${r}`) !== `options.regions.${r}` ? t(`options.regions.${r}`) : r}
+                  </option>
                 ))}
               </select>
             </div>

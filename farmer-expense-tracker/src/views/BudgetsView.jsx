@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Target, Sparkles, Plus } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { useTranslation } from '../context/LanguageContext';
 import BudgetCard from '../components/BudgetCard';
 import Modal from '../components/Modal';
 
@@ -12,6 +12,7 @@ export default function BudgetsView({
   CATEGORIES,
   fmt
 }) {
+  const { t } = useTranslation();
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedCat, setSelectedCat] = useState('');
   const [limitVal, setLimitVal] = useState('');
@@ -21,9 +22,9 @@ export default function BudgetsView({
     if (!activeSeason || !activeFarmer) return {};
     const map = {};
     transactions
-      .filter((t) => t.type === 'expense' && t.seasonId === activeSeason.id && t.farmerId === activeFarmer.id)
-      .forEach((t) => {
-        map[t.category] = (map[t.category] || 0) + Number(t.amount);
+      .filter((tx) => tx.type === 'expense' && tx.seasonId === activeSeason.id && tx.farmerId === activeFarmer.id)
+      .forEach((tx) => {
+        map[tx.category] = (map[tx.category] || 0) + Number(tx.amount);
       });
     return map;
   }, [transactions, activeSeason, activeFarmer]);
@@ -32,6 +33,12 @@ export default function BudgetsView({
   const budgetMap = useMemo(() => {
     return budgets || {};
   }, [budgets]);
+
+  const getCategoryLabel = (cat) => {
+    const k = `categories.${cat}`;
+    const v = t(k);
+    return v !== k ? v : (CATEGORIES[cat]?.label || cat);
+  };
 
   // Open Edit Modal
   const handleOpenEdit = (cat) => {
@@ -42,8 +49,8 @@ export default function BudgetsView({
 
   // Save Budget limit
   const handleSave = () => {
-    if (!limitVal || isNaN(limitVal) || Number(limitVal) < 0) {
-      alert('Please enter a valid non-negative budget limit.');
+    if (limitVal === '' || isNaN(limitVal) || Number(limitVal) < 0) {
+      alert(t('budget.invalid_limit'));
       return;
     }
 
@@ -53,7 +60,7 @@ export default function BudgetsView({
       category: selectedCat,
       amount: Number(limitVal)
     });
-    
+
     setShowEditModal(false);
   };
 
@@ -61,9 +68,9 @@ export default function BudgetsView({
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* View Header */}
       <div>
-        <h3 className="display-font" style={{ fontSize: 18, marginBottom: 4 }}>Season Budgets</h3>
+        <h3 className="display-font" style={{ fontSize: 18, marginBottom: 4 }}>{t('budget.heading')}</h3>
         <p style={{ fontSize: 13, color: 'var(--text-soft)' }}>
-          Set limits for categories in {activeSeason?.name} to monitor operational overruns.
+          {t('budget.subtitle', { season: activeSeason?.name || '' })}
         </p>
       </div>
 
@@ -76,7 +83,7 @@ export default function BudgetsView({
             <BudgetCard
               key={key}
               category={key}
-              label={CATEGORIES[key].label}
+              label={getCategoryLabel(key)}
               limit={limit}
               spent={spent}
               onEdit={() => handleOpenEdit(key)}
@@ -89,15 +96,16 @@ export default function BudgetsView({
       {/* Edit Budget Modal */}
       <Modal
         isOpen={showEditModal}
-        title={`✏️ Edit ${CATEGORIES[selectedCat]?.label || selectedCat} Budget Limit`}
+        title={`✏️ ${t('budget.edit_title', { category: getCategoryLabel(selectedCat) })}`}
         onClose={() => setShowEditModal(false)}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <span className="form-label">Budget Limit (INR ₹)</span>
+            <span className="form-label">{t('budget.limit_label')}</span>
             <input
               type="number"
               inputMode="decimal"
+              min="0"
               className="form-input"
               style={{ fontSize: 16, fontWeight: 700 }}
               placeholder="e.g. 30000"
@@ -105,16 +113,16 @@ export default function BudgetsView({
               onChange={(e) => setLimitVal(e.target.value)}
             />
             <span style={{ fontSize: 11, color: 'var(--text-soft)', marginTop: 4, display: 'block' }}>
-              Set to 0 to remove budget constraints for this category.
+              {t('budget.zero_hint')}
             </span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
             <button className="btn" style={{ flex: '1 1 100px' }} onClick={() => setShowEditModal(false)}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="btn btn-primary" style={{ flex: '1 1 140px' }} onClick={handleSave}>
-              Save Budget Limit
+              {t('budget.save_budget')}
             </button>
           </div>
         </div>

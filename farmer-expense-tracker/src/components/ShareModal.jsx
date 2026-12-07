@@ -1,9 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Share2, X, Copy, Check, ExternalLink, QrCode } from 'lucide-react';
+import { useTranslation } from '../context/LanguageContext';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export default function ShareModal({ activeFarmer, onClose }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
   const inviteCode = useMemo(() => uid(), []);
@@ -48,7 +50,7 @@ export default function ShareModal({ activeFarmer, onClose }) {
           backgroundColor: 'var(--bg-dark)'
         }}>
           <h3 className="display-font" style={{ fontSize: 16, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Share2 size={16} color="var(--primary)" /> Working Shared Farm Link
+            <Share2 size={16} color="var(--primary)" /> {t('share.modal_title')}
           </h3>
           <button
             className="btn touch-target"
@@ -63,7 +65,7 @@ export default function ShareModal({ activeFarmer, onClose }) {
               cursor: 'pointer'
             }}
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={t('common.close')}
           >
             <X size={18} />
           </button>
@@ -71,11 +73,11 @@ export default function ShareModal({ activeFarmer, onClose }) {
 
         <div style={{ padding: 18 }}>
           <p style={{ fontSize: 13, color: 'var(--text-soft)', margin: '0 0 14px', lineHeight: 1.5 }}>
-            This is a <strong>live, functional working URL</strong>. Anyone opening this link will immediately be prompted to join <strong>{activeFarmer.farmName}</strong> and enter their co-farmer details.
+            {t('share.description', { farm: activeFarmer.farmName })}
           </p>
 
           <div style={{ marginBottom: 16 }}>
-            <span className="form-label">Active Working Shareable URL</span>
+            <span className="form-label">{t('share.url_label')}</span>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
               <input
                 className="form-input"
@@ -85,7 +87,7 @@ export default function ShareModal({ activeFarmer, onClose }) {
               />
               <button className="btn btn-primary" style={{ flexShrink: 0, minHeight: 44 }} onClick={handleCopy}>
                 {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? t('share.copied') : t('share.copy')}
               </button>
             </div>
             <a
@@ -95,13 +97,13 @@ export default function ShareModal({ activeFarmer, onClose }) {
               className="btn btn-secondary"
               style={{ width: '100%', justifyContent: 'center', fontSize: 12, height: 38 }}
             >
-              <ExternalLink size={13} /> Test Working Link in New Tab
+              <ExternalLink size={13} /> {t('share.test_link')}
             </a>
           </div>
 
           <div style={{ textAlign: 'center', padding: 14, background: '#fff', borderRadius: 6, border: '1px dashed var(--line)' }}>
             <QrCode size={80} style={{ margin: '0 auto 6px', color: 'var(--text)' }} />
-            <div style={{ fontSize: 11, color: 'var(--text-soft)' }}>Scan with smartphone camera to open active link</div>
+            <div style={{ fontSize: 11, color: 'var(--text-soft)' }}>{t('share.qr_hint')}</div>
           </div>
         </div>
       </div>

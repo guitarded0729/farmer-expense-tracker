@@ -83,13 +83,33 @@ const dbState = {
 const mockQuery = (text, params = []) => {
   const normText = text.replace(/\s+/g, ' ').trim().toUpperCase();
 
+  // TRANSACTION CONTROL (Fallback atomic snapshot)
+  if (normText === 'BEGIN' || normText === 'BEGIN TRANSACTION') {
+    dbState._txSnapshot = JSON.parse(JSON.stringify(dbState.transactions));
+    return { rows: [] };
+  }
+  if (normText === 'COMMIT') {
+    delete dbState._txSnapshot;
+    return { rows: [] };
+  }
+  if (normText === 'ROLLBACK') {
+    if (dbState._txSnapshot) {
+      dbState.transactions = dbState._txSnapshot;
+      delete dbState._txSnapshot;
+    }
+    return { rows: [] };
+  }
+
   // FARMERS
   if (normText.startsWith('SELECT * FROM FARMERS ORDER BY')) {
     return { rows: [...dbState.farmers] };
   }
-  if (normText.startsWith('SELECT * FROM FARMERS WHERE ID = $1')) {
+  if (normText.startsWith('SELECT * FROM FARMERS WHERE ID = $1') || normText.startsWith('SELECT ID FROM FARMERS WHERE ID = $1')) {
     const found = dbState.farmers.filter((f) => f.id === params[0]);
     return { rows: found };
+  }
+  if (normText.startsWith('SELECT ID FROM FARMERS LIMIT 1')) {
+    return { rows: dbState.farmers.slice(0, 1) };
   }
   if (normText.startsWith('INSERT INTO FARMERS')) {
     const id = params[0] || `f-${Math.random().toString(36).slice(2, 10)}`;
@@ -164,8 +184,12 @@ const mockQuery = (text, params = []) => {
     const sorted = [...dbState.seasons].sort((a, b) => a.sort_order - b.sort_order);
     return { rows: sorted };
   }
-  if (normText.startsWith('SELECT * FROM SEASONS WHERE ID = $1')) {
+  if (normText.startsWith('SELECT * FROM SEASONS WHERE ID = $1') || normText.startsWith('SELECT ID FROM SEASONS WHERE ID = $1')) {
     return { rows: dbState.seasons.filter((s) => s.id === params[0]) };
+  }
+  if (normText.startsWith('SELECT ID FROM SEASONS ORDER BY')) {
+    const sorted = [...dbState.seasons].sort((a, b) => a.sort_order - b.sort_order);
+    return { rows: sorted.slice(0, 1) };
   }
   if (normText.includes('MAX(SORT_ORDER)')) {
     const max = dbState.seasons.reduce((m, s) => Math.max(m, s.sort_order || 0), 0);
@@ -204,7 +228,7 @@ const mockQuery = (text, params = []) => {
   }
 
   // FIELDS
-  if (normText.startsWith('SELECT * FROM FIELDS')) {
+  if (normText.startsWith('SELECT * FROM FIELDS') || normText.startsWith('SELECT ID FROM FIELDS')) {
     if (normText.includes('WHERE ID = $1')) {
       return { rows: dbState.fields.filter((f) => f.id === params[0]) };
     }
@@ -267,6 +291,14 @@ const mockQuery = (text, params = []) => {
   }
 
   // TRANSACTIONS
+  if (normText.startsWith('SELECT ITEM_NAME, CROP, NOTE FROM TRANSACTIONS')) {
+    let res = dbState.transactions.filter((t) => t.category === 'seeds');
+    if (normText.includes('FARMER_ID = $1') && params[0]) {
+      res = res.filter((t) => t.farmer_id === params[0]);
+    }
+    res.sort((a, b) => new Date(b.created_at || b.date) - new Date(a.created_at || a.date));
+    return { rows: res };
+  }
   if (normText.startsWith('SELECT * FROM TRANSACTIONS')) {
     if (normText.includes('WHERE ID = $1')) {
       return { rows: dbState.transactions.filter((t) => t.id === params[0]) };
@@ -291,7 +323,61 @@ const mockQuery = (text, params = []) => {
   if (normText.startsWith('INSERT INTO TRANSACTIONS')) {
     let newTx;
     // Parameter count mapping based on fields
-    if (params.length === 15) {
+    if (params.length === 21) {
+      // Explicit ID + 20 columns
+      newTx = {
+        id: params[0] || `t-${Math.random().toString(36).slice(2, 10)}`,
+        season_id: params[1],
+        farmer_id: params[2],
+        type: params[3],
+        category: params[4],
+        amount: Number(params[5]),
+        note: params[6] || '',
+        date: params[7] || new Date().toISOString().slice(0, 10),
+        unusual: Boolean(params[8]),
+        split_total: params[9] !== null ? Number(params[9]) : null,
+        split_people_count: params[10] !== null ? Number(params[10]) : null,
+        split_names: params[11],
+        crop: params[12],
+        field_id: params[13],
+        receipt: params[14],
+        item_name: params[15],
+        quantity: params[16] !== null && params[16] !== undefined ? Number(params[16]) : null,
+        quantity_unit: params[17],
+        unit_price: params[18] !== null && params[18] !== undefined ? Number(params[18]) : null,
+        rate_unit: params[19],
+        pricing_mode: params[20] || 'fixed',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+    } else if (params.length === 20) {
+      // Auto ID + 20 columns
+      newTx = {
+        id: `t-${Math.random().toString(36).slice(2, 10)}`,
+        season_id: params[0],
+        farmer_id: params[1],
+        type: params[2],
+        category: params[3],
+        amount: Number(params[4]),
+        note: params[5] || '',
+        date: params[6] || new Date().toISOString().slice(0, 10),
+        unusual: Boolean(params[7]),
+        split_total: params[8] !== null ? Number(params[8]) : null,
+        split_people_count: params[9] !== null ? Number(params[9]) : null,
+        split_names: params[10],
+        crop: params[11],
+        field_id: params[12],
+        receipt: params[13],
+        item_name: params[14],
+        quantity: params[15] !== null && params[15] !== undefined ? Number(params[15]) : null,
+        quantity_unit: params[16],
+        unit_price: params[17] !== null && params[17] !== undefined ? Number(params[17]) : null,
+        rate_unit: params[18],
+        pricing_mode: params[19] || 'fixed',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+    } else if (params.length === 15) {
       // With explicit ID + 14 columns
       newTx = {
         id: params[0] || `t-${Math.random().toString(36).slice(2, 10)}`,
@@ -309,6 +395,12 @@ const mockQuery = (text, params = []) => {
         crop: params[12],
         field_id: params[13],
         receipt: params[14],
+        item_name: null,
+        quantity: null,
+        quantity_unit: null,
+        unit_price: null,
+        rate_unit: null,
+        pricing_mode: 'fixed',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -330,6 +422,12 @@ const mockQuery = (text, params = []) => {
         crop: params[11],
         field_id: params[12],
         receipt: params[13],
+        item_name: null,
+        quantity: null,
+        quantity_unit: null,
+        unit_price: null,
+        rate_unit: null,
+        pricing_mode: 'fixed',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -351,6 +449,12 @@ const mockQuery = (text, params = []) => {
         crop: null,
         field_id: null,
         receipt: null,
+        item_name: null,
+        quantity: null,
+        quantity_unit: null,
+        unit_price: null,
+        rate_unit: null,
+        pricing_mode: 'fixed',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -372,6 +476,12 @@ const mockQuery = (text, params = []) => {
         crop: null,
         field_id: null,
         receipt: null,
+        item_name: null,
+        quantity: null,
+        quantity_unit: null,
+        unit_price: null,
+        rate_unit: null,
+        pricing_mode: 'fixed',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -384,6 +494,7 @@ const mockQuery = (text, params = []) => {
     const idx = dbState.transactions.findIndex((t) => t.id === id);
     if (idx !== -1) {
       const cur = dbState.transactions[idx];
+      const hasUnitCols = params.length >= 21;
       dbState.transactions[idx] = {
         ...cur,
         season_id: params[0] !== undefined ? params[0] : cur.season_id,
@@ -400,6 +511,12 @@ const mockQuery = (text, params = []) => {
         crop: params[11] !== undefined ? params[11] : cur.crop,
         field_id: params[12] !== undefined ? params[12] : cur.field_id,
         receipt: params[13] !== undefined ? params[13] : cur.receipt,
+        item_name: hasUnitCols ? params[14] : cur.item_name,
+        quantity: hasUnitCols ? (params[15] !== null && params[15] !== undefined ? Number(params[15]) : null) : cur.quantity,
+        quantity_unit: hasUnitCols ? params[16] : cur.quantity_unit,
+        unit_price: hasUnitCols ? (params[17] !== null && params[17] !== undefined ? Number(params[17]) : null) : cur.unit_price,
+        rate_unit: hasUnitCols ? params[18] : cur.rate_unit,
+        pricing_mode: hasUnitCols ? (params[19] || 'fixed') : cur.pricing_mode,
         updated_at: new Date().toISOString(),
       };
       return { rows: [dbState.transactions[idx]] };

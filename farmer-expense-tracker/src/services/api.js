@@ -7,6 +7,8 @@
  * High-Availability Client Storage mode with persistent browser storage.
  */
 
+import { calculateUnitAmount, extractSeedOptionsFromTransactions } from '../utils/expenseUnits';
+
 export function isLocalNetwork(hostname) {
   if (!hostname) return false;
   return (
@@ -186,12 +188,28 @@ function saveLocalStore(db) {
 
 const uid = () => 'id-' + Math.random().toString(36).slice(2, 10);
 
+class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 async function handleResponse(response) {
   const data = await response.json();
   if (!response.ok || !data.success) {
-    throw new Error(data.message || `API request failed with status ${response.status}`);
+    throw new ApiError(data.message || `API request failed with status ${response.status}`, response.status);
   }
   return data.data;
+}
+
+async function handleBatchResponse(response) {
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new ApiError(data.message || `API request failed with status ${response.status}`, response.status);
+  }
+  return data;
 }
 
 /* ------------------------------------------------------------------ */
@@ -403,22 +421,129 @@ export async function createTransaction(tx) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(tx),
       });
-      if (res.ok) {
-        return await handleResponse(res);
-      }
+      return await handleResponse(res);
     } catch (e) {
+      if (e instanceof ApiError) throw e;
       console.warn('[API NOTICE] Backend unreachable, saving transaction locally:', e.message);
     }
   }
   const db = getLocalStore();
+  let normalizedAmount = Number(tx.amount);
+  let pricingMode = tx.pricingMode || 'fixed';
+  let quantity = tx.quantity ?? null;
+  let quantityUnit = tx.quantityUnit ?? null;
+  let unitPrice = tx.unitPrice ?? null;
+  let rateUnit = tx.rateUnit ?? null;
+
+  if (pricingMode === 'unit' || (quantity !== null && unitPrice !== null)) {
+    const calc = calculateUnitAmount({ quantity, quantityUnit, unitPrice, rateUnit: rateUnit || quantityUnit });
+    if (!calc.valid) {
+      throw new Error('Invalid quantity or unit price calculation');
+    }
+    normalizedAmount = calc.total;
+    pricingMode = 'unit';
+    quantity = calc.quantity;
+    quantityUnit = calc.quantityUnit;
+    unitPrice = calc.unitPrice;
+    rateUnit = calc.rateUnit;
+  } else if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+    throw new Error('Amount must be a positive number');
+  }
+
   const created = {
     ...tx,
+    amount: normalizedAmount,
+    pricingMode,
+    quantity,
+    quantityUnit,
+    unitPrice,
+    rateUnit,
     id: tx.id || uid(),
     createdAt: new Date().toISOString()
   };
   db.transactions.push(created);
   saveLocalStore(db);
   return created;
+}
+
+export async function createTransactionsBatch({ farmerId, seasonId, rows }) {
+  if (API_BASE_URL) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/transactions/batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ farmerId, seasonId, rows }),
+      });
+      return await handleBatchResponse(res);
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      console.warn('[API NOTICE] Backend unreachable, saving batch transactions locally:', e.message);
+    }
+  }
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error('At least one transaction row is required.');
+  }
+
+  const db = getLocalStore();
+  const staged = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    let amount = Number(r.amount);
+    let pricingMode = r.pricingMode || 'fixed';
+    let quantity = r.quantity ?? null;
+    let quantityUnit = r.quantityUnit ?? null;
+    let unitPrice = r.unitPrice ?? null;
+    let rateUnit = r.rateUnit ?? null;
+
+    if (pricingMode === 'unit') {
+      const calc = calculateUnitAmount({ quantity, quantityUnit, unitPrice, rateUnit: rateUnit || quantityUnit });
+      if (!calc.valid) {
+        throw new Error(`Row ${i + 1}: Invalid quantity, unit price, or incompatible units.`);
+      }
+      amount = calc.total;
+      quantity = calc.quantity;
+      quantityUnit = calc.quantityUnit;
+      unitPrice = calc.unitPrice;
+      rateUnit = calc.rateUnit;
+    } else if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error(`Row ${i + 1}: Amount must be a positive number.`);
+    }
+
+    staged.push({
+      ...r,
+      id: uid(),
+      farmerId,
+      seasonId,
+      amount,
+      pricingMode,
+      quantity,
+      quantityUnit,
+      unitPrice,
+      rateUnit,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  db.transactions.push(...staged);
+  saveLocalStore(db);
+  const totalAmount = staged.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  return { success: true, data: staged, count: staged.length, totalAmount };
+}
+
+export async function getSeedOptions(farmerId = null) {
+  if (API_BASE_URL) {
+    try {
+      const query = farmerId ? `?farmerId=${encodeURIComponent(farmerId)}` : '';
+      const res = await fetch(`${API_BASE_URL}/api/transactions/seeds${query}`);
+      return await handleResponse(res);
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      console.warn('[API NOTICE] Backend unreachable, deriving seed options locally:', e.message);
+    }
+  }
+  const db = getLocalStore();
+  return extractSeedOptionsFromTransactions(db.transactions, farmerId);
 }
 
 export async function updateTransaction(id, patch) {
@@ -429,10 +554,9 @@ export async function updateTransaction(id, patch) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       });
-      if (res.ok) {
-        return await handleResponse(res);
-      }
+      return await handleResponse(res);
     } catch (e) {
+      if (e instanceof ApiError) throw e;
       console.warn('[API NOTICE] Backend unreachable, updating transaction locally:', e.message);
     }
   }
@@ -596,4 +720,34 @@ export async function deleteField(id) {
   db.fields = db.fields.filter((f) => f.id !== id);
   saveLocalStore(db);
   return { id };
+}
+
+/* ------------------------------------------------------------------ */
+/* ML Predictions API with Local Baseline Fallback                    */
+/* ------------------------------------------------------------------ */
+export async function getPrediction(farmerId, seasonId = null) {
+  if (API_BASE_URL && farmerId) {
+    try {
+      const qs = new URLSearchParams({ farmerId });
+      if (seasonId) qs.set('seasonId', seasonId);
+      const res = await fetch(`${API_BASE_URL}/api/predictions?${qs.toString()}`);
+      return await handleResponse(res);
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      console.warn('[API NOTICE] Prediction API unreachable, using local fallback:', e.message);
+    }
+  }
+  return null;
+}
+
+export async function retrainPredictionModel(farmerId = null, seasonId = null) {
+  if (API_BASE_URL) {
+    const res = await fetch(`${API_BASE_URL}/api/predictions/train`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ farmerId, seasonId }),
+    });
+    return await handleResponse(res);
+  }
+  return null;
 }

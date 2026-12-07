@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useTranslation } from '../context/LanguageContext';
 
-export default function Modal({ isOpen, title, onClose, children }) {
+export default function Modal({ isOpen, title, onClose, maxWidth = 540, children }) {
+  const { t } = useTranslation();
   // Listen for escape key press to close modal
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -40,7 +42,7 @@ export default function Modal({ isOpen, title, onClose, children }) {
           border: '1px solid var(--line)',
           borderRadius: 'var(--radius-lg)',
           width: '100%',
-          maxWidth: 540,
+          maxWidth,
           boxShadow: 'var(--shadow-lg)',
           overflow: 'hidden',
           display: 'flex',
@@ -71,7 +73,7 @@ export default function Modal({ isOpen, title, onClose, children }) {
               cursor: 'pointer'
             }}
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={t('common.close') || 'Close'}
           >
             <X size={18} />
           </button>

@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { LanguageProvider, useTranslation } from './context/LanguageContext';
 import * as api from './services/api';
+import { formatINR, extractSeedOptionsFromTransactions } from './utils/expenseUnits';
 import './App.css';
 import {
   Sprout,
@@ -12,8 +13,7 @@ import {
   Tag,
   Building,
   Truck,
-  AlertTriangle,
-  Heart
+  AlertTriangle
 } from 'lucide-react';
 
 // Components
@@ -42,10 +42,11 @@ import SeasonsView from './views/SeasonsView';
 const CATEGORIES = {
   seeds: { label: 'Seeds', color: '#2e7d32', icon: Sprout },
   fertilizer: { label: 'Fertilizer', color: '#f57c00', icon: Droplets },
+  pesticides: { label: 'Pesticides', color: '#9c27b0', icon: ShieldAlert },
   labor: { label: 'Labor', color: '#0284c7', icon: Users },
+  tractor_rental: { label: 'Tractor & Machinery', color: '#6d4c41', icon: Truck },
   equipment: { label: 'Equipment', color: '#d32f2f', icon: Wrench },
   irrigation: { label: 'Irrigation', color: '#0284c7', icon: Droplets },
-  pesticides: { label: 'Pesticides', color: '#9c27b0', icon: ShieldAlert },
   transportation: { label: 'Transportation', color: '#ff5722', icon: Truck },
   maintenance: { label: 'Maintenance', color: '#795548', icon: Wrench },
   other: { label: 'Other', color: '#757575', icon: Tag }
@@ -81,17 +82,17 @@ const SCALE_OPTIONS = [
   'Commercial Estate (> 10 Ha)'
 ];
 
-const STORAGE_KEY = 'farm-ledger-v3';
-const uid = () => Math.random().toString(36).slice(2, 10);
-const fmt = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+const fmt = formatINR;
 
 function FarmLedgerContent() {
-  const { t, lang } = useTranslation();
+  const { t } = useTranslation();
   const [farmers, setFarmers] = useState([]);
   const [activeFarmerId, setActiveFarmerId] = useState(() => localStorage.getItem('farmer_active_id') || null);
   const [seasons, setSeasons] = useState([]);
   const [fields, setFields] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [seedOptions, setSeedOptions] = useState([]);
+  const [mlPrediction, setMlPrediction] = useState(null);
   const [budgets, setBudgetsState] = useState({});
   const [activeSeasonId, setActiveSeasonId] = useState(null);
 
@@ -180,6 +181,61 @@ function FarmLedgerContent() {
         .catch((e) => console.warn('Failed to fetch budgets for farmer/season:', e));
     }
   }, [activeFarmerId, activeSeasonId]);
+
+  /* ---- Load existing seed names/varieties for Searchable Seed Dropdown ---- */
+  useEffect(() => {
+    let active = true;
+    if (!activeFarmerId) {
+      return () => {
+        active = false;
+      };
+    }
+    api.getSeedOptions(activeFarmerId)
+      .then((list) => {
+        if (active) setSeedOptions(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (active) setSeedOptions(extractSeedOptionsFromTransactions(transactions, activeFarmerId));
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeFarmerId, transactions]);
+
+  /* ---- Load ML Prediction from Backend (Random Forest / Linear Regression) ---- */
+  const refreshPrediction = async (farmerId = activeFarmerId, seasonId = activeSeasonId) => {
+    if (!farmerId) {
+      setMlPrediction(null);
+      return null;
+    }
+    try {
+      const pred = await api.getPrediction(farmerId, seasonId);
+      setMlPrediction(pred);
+      return pred;
+    } catch {
+      setMlPrediction(null);
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (!activeFarmerId) {
+      return () => {
+        active = false;
+      };
+    }
+    api.getPrediction(activeFarmerId, activeSeasonId)
+      .then((pred) => {
+        if (active) setMlPrediction(pred);
+      })
+      .catch(() => {
+        if (active) setMlPrediction(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeFarmerId, activeSeasonId, transactions.length]);
 
   /* ---- Budget limit saver ---- */
   const handleSaveBudget = async (budgetData) => {
@@ -450,8 +506,10 @@ function FarmLedgerContent() {
     try {
       const updated = await api.updateTransaction(id, patch);
       setTransactions((prev) => prev.map((x) => (x.id === id ? updated : x)));
+      return updated;
     } catch (err) {
-      alert('Failed to update transaction: ' + err.message);
+      alert((t('errors.update_transaction') || 'Failed to update transaction: ') + err.message);
+      throw err;
     }
   };
 
@@ -460,7 +518,7 @@ function FarmLedgerContent() {
       await api.deleteTransaction(id);
       setTransactions((prev) => prev.filter((x) => x.id !== id));
     } catch (err) {
-      alert('Failed to delete transaction: ' + err.message);
+      alert((t('errors.delete_transaction') || 'Failed to delete transaction: ') + err.message);
     }
   };
 
@@ -468,9 +526,19 @@ function FarmLedgerContent() {
     try {
       const created = await api.createTransaction(payload);
       setTransactions((prev) => [...prev, created]);
+      return created;
     } catch (err) {
-      alert('Failed to log transaction: ' + err.message);
+      alert((t('errors.add_transaction') || 'Failed to log transaction: ') + err.message);
+      throw err;
     }
+  };
+
+  const handleAddTransactionsBatch = async ({ farmerId, seasonId, rows }) => {
+    const result = await api.createTransactionsBatch({ farmerId, seasonId, rows });
+    if (Array.isArray(result?.data)) {
+      setTransactions((prev) => [...result.data, ...prev]);
+    }
+    return result;
   };
 
   const handleResetDatabase = () => {
@@ -491,21 +559,26 @@ function FarmLedgerContent() {
 
   // CSV Import / Export Handler
   const exportToCSV = (type = 'expense') => {
-    const list = transactions.filter((t) => t.type === type && t.farmerId === activeFarmerId && t.seasonId === activeSeasonId);
+    const list = transactions.filter((tx) => tx.type === type && tx.farmerId === activeFarmerId && tx.seasonId === activeSeasonId);
     if (list.length === 0) {
-      alert(`No ${type} transactions logged to export!`);
+      alert(t('csv.none_to_export') || `No ${type} transactions logged to export!`);
       return;
     }
-    const headers = ['Date', 'Type', 'Category', 'Amount (INR)', 'Crop', 'Field ID', 'Unusual', 'Note'];
-    const rows = list.map((t) => [
-      t.date,
-      t.type,
-      t.category,
-      t.amount,
-      t.crop || '',
-      t.fieldId || '',
-      t.unusual ? 'TRUE' : 'FALSE',
-      (t.note || '').replace(/"/g, '""')
+    const headers = ['Date', 'Type', 'Category', 'Amount (INR)', 'Crop', 'Field ID', 'Unusual', 'Note', 'Item Name', 'Quantity', 'Quantity Unit', 'Unit Price', 'Rate Unit'];
+    const rows = list.map((tx) => [
+      tx.date,
+      tx.type,
+      tx.category,
+      tx.amount,
+      tx.crop || '',
+      tx.fieldId || '',
+      tx.unusual ? 'TRUE' : 'FALSE',
+      (tx.note || '').replace(/"/g, '""'),
+      (tx.itemName || '').replace(/"/g, '""'),
+      tx.quantity ?? '',
+      tx.quantityUnit || '',
+      tx.unitPrice ?? '',
+      tx.rateUnit || ''
     ]);
     
     const csvContent = [
@@ -549,6 +622,11 @@ function FarmLedgerContent() {
         const fieldVal = parts[5]?.replace(/"/g, '').trim() || null;
         const unusualStr = parts[6]?.replace(/"/g, '').trim().toUpperCase();
         const note = parts[7]?.replace(/"/g, '').trim() || '';
+        const itemName = parts[8]?.replace(/"/g, '').trim() || null;
+        const quantityStr = parts[9]?.replace(/"/g, '').trim();
+        const quantityUnit = parts[10]?.replace(/"/g, '').trim() || null;
+        const unitPriceStr = parts[11]?.replace(/"/g, '').trim();
+        const rateUnit = parts[12]?.replace(/"/g, '').trim() || null;
 
         const amount = parseFloat(amountStr);
         if (isNaN(amount) || amount <= 0) {
@@ -581,12 +659,22 @@ function FarmLedgerContent() {
           }
         }
 
+        const parsedQty = quantityStr ? parseFloat(quantityStr) : null;
+        const parsedUnitPrice = unitPriceStr ? parseFloat(unitPriceStr) : null;
+        const hasUnitFields = parsedQty > 0 && parsedUnitPrice > 0 && quantityUnit;
+
         validTxList.push({
           seasonId: activeSeasonId,
           farmerId: activeFarmerId,
           type,
           category: category === 'income' ? 'crop_sale' : category,
           amount,
+          itemName,
+          pricingMode: hasUnitFields ? 'unit' : 'fixed',
+          quantity: hasUnitFields ? parsedQty : null,
+          quantityUnit: hasUnitFields ? quantityUnit : null,
+          unitPrice: hasUnitFields ? parsedUnitPrice : null,
+          rateUnit: hasUnitFields ? (rateUnit || quantityUnit) : null,
           note,
           date,
           unusual: unusualStr === 'TRUE',
@@ -598,31 +686,52 @@ function FarmLedgerContent() {
       }
 
       if (errors.length > 0) {
-        alert(`CSV Import Failed with ${errors.length} validation errors:\n\n${errors.slice(0, 5).join('\n')}${errors.length > 5 ? '\n...and more.' : ''}`);
+        alert(`${t('csv.import_failed') || 'CSV Import Failed'} (${errors.length}):\n\n${errors.slice(0, 5).join('\n')}${errors.length > 5 ? '\n...' : ''}`);
         return;
       }
 
       try {
-        const added = [];
-        for (const tx of validTxList) {
-          const created = await api.createTransaction(tx);
-          added.push(created);
-        }
+        const res = await api.createTransactionsBatch({
+          farmerId: activeFarmerId,
+          seasonId: activeSeasonId,
+          rows: validTxList
+        });
+        const added = res?.data || [];
         setTransactions((prev) => [...prev, ...added]);
-        alert(`Successfully imported ${validTxList.length} transactions from CSV!`);
+        alert(t('csv.import_success', { count: added.length }) || `Successfully imported ${added.length} transactions from CSV!`);
       } catch (err) {
-        alert('Failed to insert imported transactions: ' + err.message);
+        alert((t('csv.insert_failed') || 'Failed to insert imported transactions: ') + err.message);
       }
     };
     reader.readAsText(file);
   };
 
-  const handleApplyRecommendedBudget = async (recBudgetAmt) => {
+  const handleApplyRecommendedBudget = async (recBudgetAmt, mlCategoryList = null) => {
     if (!activeFarmerId || !activeSeasonId) return;
     try {
-      alert('Applying next-season recommended budgets for all categories (calculated using OLS + 10% safety margin).');
+      alert(t('errors.apply_rec_notice'));
       const catPredictions = {};
-      const seasonStats = [];
+
+      if (Array.isArray(mlCategoryList) && mlCategoryList.length > 0) {
+        const mlMap = {};
+        mlCategoryList.forEach((c) => {
+          mlMap[c.category] = Math.round((Number(c.predicted) || 0) * 1.10);
+        });
+        for (const cat of Object.keys(CATEGORIES)) {
+          const recCategoryBudget = mlMap[cat] ?? 0;
+          await api.upsertBudget({
+            farmerId: activeFarmerId,
+            seasonId: activeSeasonId,
+            category: cat,
+            amount: recCategoryBudget
+          });
+          catPredictions[cat] = recCategoryBudget;
+        }
+        setBudgetsState(catPredictions);
+        alert(t('errors.apply_rec_success'));
+        return;
+      }
+
       const map = {};
       transactions
         .filter((t) => t.farmerId === activeFarmerId && t.type === 'expense')
@@ -680,10 +789,10 @@ function FarmLedgerContent() {
         }
 
         setBudgetsState(catPredictions);
-        alert('Recommended budgets applied successfully!');
+        alert(t('errors.apply_rec_success'));
       }
     } catch (err) {
-      alert('Failed to apply recommended budgets: ' + err.message);
+      alert(t('errors.apply_rec_failed') + err.message);
     }
   };
 
@@ -707,16 +816,16 @@ function FarmLedgerContent() {
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-dark)', padding: 16 }}>
         <div className="card" style={{ padding: 32, textAlign: 'center', maxWidth: 480, width: '100%' }}>
           <AlertTriangle size={36} color="var(--danger)" style={{ marginBottom: 12, margin: '0 auto 12px' }} />
-          <h3 className="display-font" style={{ fontSize: 18, color: 'var(--danger)', margin: 0 }}>Database Connection Notice</h3>
+          <h3 className="display-font" style={{ fontSize: 18, color: 'var(--danger)', margin: 0 }}>{t('errors.db_notice_title')}</h3>
           <p style={{ fontSize: 13, color: 'var(--text-soft)', margin: '8px 0 16px', lineHeight: 1.5 }}>
-            Could not connect to the remote backend API. You can continue using KrishiKhaata in client storage mode with full offline functionality.
+            {t('errors.db_notice_desc')}
           </p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="btn btn-primary" onClick={() => setApiError(null)}>
-              Continue in Demo / Client Mode
+              {t('errors.continue_offline')}
             </button>
             <button className="btn" onClick={() => window.location.reload()}>
-              Retry Connection
+              {t('errors.retry_connection')}
             </button>
           </div>
         </div>
@@ -778,6 +887,7 @@ function FarmLedgerContent() {
               activeSeason={activeSeason}
               activeFarmer={activeFarmer}
               farmers={farmers}
+              mlPrediction={mlPrediction}
               onNavigate={setActiveTab}
               onAddExpenseClick={() => {
                 setActiveTab('expenses');
@@ -803,7 +913,9 @@ function FarmLedgerContent() {
               activeSeason={activeSeason}
               activeFarmer={activeFarmer}
               farmers={farmers}
+              seedOptions={seedOptions}
               onAddTransaction={handleAddTransaction}
+              onAddTransactionsBatch={handleAddTransactionsBatch}
               onUpdateTransaction={handleUpdateTransaction}
               onDeleteTransaction={handleDeleteTransaction}
               onImportCsv={handleCSVImport}
@@ -824,6 +936,7 @@ function FarmLedgerContent() {
               activeSeason={activeSeason}
               activeFarmer={activeFarmer}
               onAddTransaction={handleAddTransaction}
+              onAddTransactionsBatch={handleAddTransactionsBatch}
               onUpdateTransaction={handleUpdateTransaction}
               onDeleteTransaction={handleDeleteTransaction}
               onImportCsv={handleCSVImport}
@@ -878,6 +991,12 @@ function FarmLedgerContent() {
               activeSeason={activeSeason}
               activeFarmer={activeFarmer}
               budgets={budgets}
+              mlPrediction={mlPrediction}
+              onRetrainModel={async () => {
+                const updated = await api.retrainPredictionModel(activeFarmer?.id, activeSeason?.id);
+                if (updated) setMlPrediction(updated);
+                else await refreshPrediction();
+              }}
               onApplyRecommendedBudget={handleApplyRecommendedBudget}
               CATEGORIES={CATEGORIES}
               fmt={fmt}

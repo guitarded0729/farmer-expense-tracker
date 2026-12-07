@@ -7,6 +7,7 @@ import seasonRoutes from './routes/seasonRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import budgetRoutes from './routes/budgetRoutes.js';
 import fieldRoutes from './routes/fieldRoutes.js';
+import predictionRoutes from './routes/predictionRoutes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 dotenv.config();
@@ -45,6 +46,7 @@ app.get('/', (req, res) => {
       seasons: '/api/seasons',
       transactions: '/api/transactions',
       budgets: '/api/budgets',
+      predictions: '/api/predictions',
     },
     timestamp: new Date().toISOString(),
   });
@@ -66,6 +68,7 @@ app.use('/api/seasons', seasonRoutes);
 app.use('/api/fields', fieldRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/budgets', budgetRoutes);
+app.use('/api/predictions', predictionRoutes);
 
 // 404 Handler
 app.use(notFoundHandler);

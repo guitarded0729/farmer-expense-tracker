@@ -1,30 +1,35 @@
-import React from 'react';
 import { Pencil } from 'lucide-react';
+import { useTranslation } from '../context/LanguageContext';
 import StatusBadge from './StatusBadge';
 
 export default function BudgetCard({ category, label, limit, spent, onEdit, fmt }) {
+  const { t } = useTranslation();
   const pct = limit > 0 ? (spent / limit) * 100 : 0;
   const isOver = spent > limit;
   const isNear = !isOver && pct >= 80;
-  
+
   let barColor = 'var(--primary)';
-  let statusText = 'On Track';
+  let statusText = t('budget.on_track');
   let statusType = 'success';
 
   if (isOver) {
     barColor = 'var(--danger)';
-    statusText = `${fmt(spent - limit)} Over Budget`;
+    statusText = t('budget.over_by', { amount: fmt(spent - limit) });
     statusType = 'danger';
   } else if (isNear) {
     barColor = 'var(--warning)';
-    statusText = '80% Used';
+    statusText = t('budget.pct_used');
     statusType = 'warning';
   }
 
+  const catKey = `categories.${category}`;
+  const translatedLabel = t(catKey);
+  const displayLabel = translatedLabel !== catKey ? translatedLabel : label;
+
   return (
     <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3 className="display-font" style={{ fontSize: 16 }}>{label}</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <h3 className="display-font" style={{ fontSize: 16 }}>{displayLabel}</h3>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <StatusBadge status={statusType} text={statusText} />
           {onEdit && (
@@ -32,7 +37,8 @@ export default function BudgetCard({ category, label, limit, spent, onEdit, fmt 
               className="btn"
               style={{ padding: 6, borderRadius: '50%' }}
               onClick={onEdit}
-              title="Edit Budget Limit"
+              title={t('budget.edit_budget')}
+              aria-label={t('budget.edit_budget')}
             >
               <Pencil size={12} />
             </button>
@@ -40,12 +46,12 @@ export default function BudgetCard({ category, label, limit, spent, onEdit, fmt 
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-soft)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-soft)', gap: 8 }}>
         <div>
-          Spent: <strong style={{ color: 'var(--text)' }} className="mono-font">{fmt(spent)}</strong>
+          {t('budget.spent_short')} <strong style={{ color: 'var(--text)' }} className="mono-font">{fmt(spent)}</strong>
         </div>
         <div>
-          Limit: <span className="mono-font">{fmt(limit)}</span>
+          {t('budget.limit_short')} <span className="mono-font">{fmt(limit)}</span>
         </div>
       </div>
 
@@ -60,7 +66,7 @@ export default function BudgetCard({ category, label, limit, spent, onEdit, fmt 
       </div>
 
       <div style={{ fontSize: 11, color: 'var(--text-soft)', textAlign: 'right' }}>
-        {Math.round(pct)}% of safety limit
+        {t('budget.pct_of_limit', { pct: Math.round(pct) })}
       </div>
     </div>
   );

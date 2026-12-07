@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Plus
 } from 'lucide-react';
+import { formatDisplayDate } from '../utils/expenseUnits';
 import { useTranslation } from '../context/LanguageContext';
 
 export default function DashboardView({
@@ -19,6 +20,7 @@ export default function DashboardView({
   activeSeason,
   activeFarmer,
   farmers = [],
+  mlPrediction = null,
   onNavigate,
   onAddExpenseClick,
   onAddIncomeClick,
@@ -71,7 +73,7 @@ export default function DashboardView({
   const budgetStatusText = () => {
     switch (budgetStatus) {
       case 'over':
-        return `🔴 ${t('budget.over')} (${fmt(expenseTotal - budgetTotal)} ${t('prediction.exceed_warn').replace('{amount}', '')})`;
+        return `🔴 ${t('budget.over')} (${t('budget.over_by_short', { amount: fmt(expenseTotal - budgetTotal) })})`;
       case 'close':
         return `🟡 ${t('budget.close')}`;
       case 'within':
@@ -86,57 +88,34 @@ export default function DashboardView({
     if (!activeFarmer) return [];
     const map = {};
     transactions
-      .filter((t) => t.farmerId === activeFarmer.id && t.type === 'expense')
-      .forEach((t) => {
-        map[t.seasonId] = (map[t.seasonId] || 0) + Number(t.amount);
+      .filter((tx) => tx.farmerId === activeFarmer.id && tx.type === 'expense')
+      .forEach((tx) => {
+        map[tx.seasonId] = (map[tx.seasonId] || 0) + Number(tx.amount);
       });
     return seasons
-      .map((s) => ({ id: s.id, order: s.sortOrder, spent: map[s.id] || 0 }))
+      .map((s) => ({ id: s.id, order: s.order ?? s.sortOrder ?? 0, spent: map[s.id] || 0 }))
       .sort((a, b) => a.order - b.order)
       .filter((s) => s.spent > 0);
   }, [transactions, activeFarmer, seasons]);
 
   const nextSeasonForecast = useMemo(() => {
-    // Group transaction totals by season order
-    const map = {};
-    transactions
-      .filter((t) => t.farmerId === activeFarmer.id && t.type === 'expense')
-      .forEach((t) => {
-        map[t.seasonId] = (map[t.seasonId] || 0) + Number(t.amount);
-      });
-
-    // Sort seasons to find OLS regression trend
-    const stats = transactions
-      .map(t => t.seasonId)
-      .filter((v, i, self) => self.indexOf(v) === i)
-      .map((sId) => {
-        const matchingSeason = budgets && budgets.seasonId ? { id: sId, order: 1 } : { id: sId, order: 1 };
-        return { id: sId, spent: map[sId] || 0 };
-      })
-      .filter((s) => s.spent > 0);
-
-    const n = stats.length;
-    if (n < 2) return null; // Simple heuristic for estimation
-
-    const sx = stats.reduce((sum, s, idx) => sum + idx, 0);
-    const sy = stats.reduce((sum, s) => sum + s.spent, 0);
-    const sxy = stats.reduce((sum, s, idx) => sum + idx * s.spent, 0);
-    const sxx = stats.reduce((sum, s, idx) => sum + idx * idx, 0);
-
-    const denom = n * sxx - sx * sx;
-    if (denom === 0) return { amount: sy / n };
-    const slope = (n * sxy - sx * sy) / denom;
-    const intercept = (sy - slope * sx) / n;
-
-    const predictedVal = slope * n + intercept;
-    return { amount: Math.max(predictedVal, 0) };
-  }, [transactions, activeFarmer, budgets]);
+    if (
+      mlPrediction &&
+      mlPrediction.status === 'ok' &&
+      mlPrediction.predictedTotal !== null &&
+      mlPrediction.predictedTotal !== undefined
+    ) {
+      return { amount: mlPrediction.predictedTotal, isLimited: !mlPrediction.isReliable };
+    }
+    return null;
+  }, [mlPrediction]);
 
   const categoryIcons = {
     seeds: '🌱',
     fertilizer: '🧪',
     labor: '👨‍🌾',
-    equipment: '🚜',
+    tractor_rental: '🚜',
+    equipment: '⚙️',
     irrigation: '💧',
     pesticides: '🐛',
     transportation: '🚚',
@@ -148,10 +127,9 @@ export default function DashboardView({
   };
 
   const getCategoryLabel = (cat, type) => {
-    if (type === 'income') {
-      return t('income_categories.' + cat);
-    }
-    return t('categories.' + cat);
+    const k = type === 'income' ? `income_categories.${cat}` : `categories.${cat}`;
+    const v = t(k);
+    return v !== k ? v : cat;
   };
 
   const seasonProgressPct = budgetTotal > 0 ? (expenseTotal / budgetTotal) * 100 : 0;
@@ -163,7 +141,7 @@ export default function DashboardView({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <h1 className="display-font" style={{ fontSize: 24, marginBottom: 4 }}>
-            {t('home.greeting')} {activeFarmer?.name || 'Farmer'} 👋
+            {t('home.greeting')} {(activeFarmer?.name || '').trim() || t('home.farmer_default')} 👋
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-soft)' }}>
             {t('home.subtext')}
@@ -357,7 +335,7 @@ export default function DashboardView({
       ) : (
         <div className="card" style={{ padding: 18, textAlign: 'center', color: 'var(--text-soft)', marginTop: 8 }}>
           <p style={{ margin: 0, fontSize: 14 }}>
-            🎯 {t('budget.heading')}: {t('common.no_field').replace('No Field Associated', 'No Budget Limits Set')}
+            🎯 {t('budget.heading')}: {t('common.no_budget_set')}
           </p>
           <button 
             className="btn btn-secondary" 
@@ -369,7 +347,7 @@ export default function DashboardView({
         </div>
       )}
 
-      {/* Next Season OLS Forecast Widget */}
+      {/* Next Season Random Forest Forecast Widget */}
       {nextSeasonForecast ? (
         <div className="card" style={{
           border: '1px solid rgba(46, 125, 50, 0.3)',
@@ -384,8 +362,11 @@ export default function DashboardView({
             </span>
           </div>
 
-          <p style={{ fontSize: 13, color: 'var(--text-soft)', margin: '0 0 12px' }}>
+          <p style={{ fontSize: 13, color: 'var(--text-soft)', margin: '0 0 4px' }}>
             {t('prediction.based_on')}
+          </p>
+          <p style={{ fontSize: 11, color: 'var(--text-soft)', margin: '0 0 12px', fontStyle: 'italic' }}>
+            {t('prediction.estimate_disclaimer')}
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
@@ -461,7 +442,7 @@ export default function DashboardView({
 
         {fields.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-soft)', fontSize: 13 }}>
-            No field plots mapped yet.
+            {t('home.no_plots_mapped')}
           </div>
         ) : (
           <div className="grid-responsive-cards">
@@ -482,7 +463,7 @@ export default function DashboardView({
                   <span>🌾</span> {f.name}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-soft)' }}>
-                  {f.crop || 'No Crop'} • {f.area} {t(`fields.${f.areaUnit || 'acres'}`) || f.areaUnit || 'acres'}
+                  {f.crop || t('home.no_crop')} • {f.area} {t(`fields.${f.areaUnit || 'acres'}`) || f.areaUnit || 'acres'}
                 </div>
               </div>
             ))}
@@ -507,42 +488,51 @@ export default function DashboardView({
 
         <div className="grid-responsive-cards">
           {farmers
-            .filter((f) => f.farmName === activeFarmer.farmName)
-            .map((f) => (
-              <div
-                key={f.id}
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--line)',
-                  backgroundColor: 'var(--surface)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10
-                }}
-              >
-                <div style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--primary)',
-                  color: 'var(--text-inverse)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 700,
-                  fontSize: 14
-                }}>
-                  {f.name ? f.name[0].toUpperCase() : 'F'}
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{f.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-soft)' }}>
-                    {f.role}
+            .filter((f) => {
+              const af = (activeFarmer?.farmName || '').trim().toLowerCase();
+              const ff = (f.farmName || '').trim().toLowerCase();
+              return af ? ff === af : f.id === activeFarmer?.id;
+            })
+            .map((f) => {
+              const displayName = (f.name || '').trim() || t('common.unnamed_farmer') || 'Unnamed Farmer';
+              const plotName = (f.farmName || '').trim();
+              return (
+                <div
+                  key={f.id}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--line)',
+                    backgroundColor: 'var(--surface)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10
+                  }}
+                >
+                  <div style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: '50%',
+                    backgroundColor: 'var(--primary)',
+                    color: 'var(--text-inverse)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 700,
+                    fontSize: 14,
+                    flexShrink: 0
+                  }}>
+                    {displayName[0].toUpperCase()}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, wordBreak: 'break-word' }}>{displayName}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-soft)' }}>
+                      {f.role ? (t(`options.roles.${f.role}`) !== `options.roles.${f.role}` ? t(`options.roles.${f.role}`) : f.role) : ''}{plotName ? ` • 🌾 ${plotName}` : ''}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
         </div>
       </div>
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 4 }}>
@@ -585,9 +575,11 @@ export default function DashboardView({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{ fontSize: 20 }}>{icon}</span>
                     <div>
-                      <div style={{ fontSize: 14, fontWeight: 700 }}>{label}</div>
+                      <div style={{ fontSize: 14, fontWeight: 700 }}>
+                        {label}{tx.itemName ? ` • ${tx.itemName}` : ''}
+                      </div>
                       <div style={{ fontSize: 12, color: 'var(--text-soft)' }}>
-                        {tx.date} {tx.crop ? `• 🌾 ${tx.crop}` : ''}
+                        {formatDisplayDate(tx.date, lang)} {tx.crop ? `• 🌾 ${tx.crop}` : ''}
                       </div>
                     </div>
                   </div>

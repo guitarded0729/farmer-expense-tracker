@@ -31,9 +31,9 @@ export default function Sidebar({
     { id: 'expenses', label: t('nav.expenses') || 'Expenses & Income', icon: ArrowDownCircle },
     { id: 'fields', label: t('nav.plots') || 'Field Plots', icon: MapPin, count: fieldsCount },
     { id: 'seasons', label: t('nav.seasons') || 'Seasons', icon: Calendar },
-    { id: 'budgets', label: t('budget.heading') || 'Budgets', icon: Target },
-    { id: 'prediction', label: t('prediction.heading') || 'AI Forecast', icon: Sparkles },
-    { id: 'unusual', label: 'Outliers', icon: AlertTriangle, count: unusualCount, isDanger: true },
+    { id: 'budgets', label: t('nav.budgets') || 'Budgets', icon: Target },
+    { id: 'prediction', label: t('nav.prediction') || 'AI Forecast', icon: Sparkles },
+    { id: 'unusual', label: t('nav.outliers') || 'Outliers', icon: AlertTriangle, count: unusualCount, isDanger: true },
     { id: 'analytics', label: t('nav.reports') || 'Reports', icon: BarChart3 },
     { id: 'settings', label: t('nav.settings') || 'Settings', icon: Settings }
   ];
@@ -95,7 +95,7 @@ export default function Sidebar({
               KrishiKhaata
             </h1>
             <span style={{ fontSize: 11, color: 'var(--text-soft)', display: 'block' }}>
-              Farm Ledger & Analytics
+              {t('nav.brand_subtitle')}
             </span>
           </div>
         </div>
@@ -113,7 +113,7 @@ export default function Sidebar({
               alignItems: 'center',
               justifyContent: 'center'
             }}
-            aria-label="Close Navigation Menu"
+            aria-label={t('nav.close_menu')}
             onClick={(e) => {
               e.stopPropagation();
               setIsOpen(false);
@@ -190,7 +190,7 @@ export default function Sidebar({
                 flexShrink: 0
               }}
             >
-              {activeFarmer.name ? activeFarmer.name[0].toUpperCase() : 'F'}
+              {(activeFarmer.name || '').trim() ? (activeFarmer.name || '').trim()[0].toUpperCase() : 'F'}
             </div>
             <div style={{ overflow: 'hidden' }}>
               <div
@@ -202,7 +202,7 @@ export default function Sidebar({
                   overflow: 'hidden'
                 }}
               >
-                {activeFarmer.name}
+                {(activeFarmer.name || '').trim() || t('common.unnamed_farmer') || 'Unnamed Farmer'}
               </div>
               <div
                 style={{
@@ -213,7 +213,7 @@ export default function Sidebar({
                   overflow: 'hidden'
                 }}
               >
-                🌾 {activeFarmer.farmName}
+                🌾 {(activeFarmer.farmName || '').trim() || t('common.no_field')}
               </div>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Plus, Pencil, Eye, Calendar } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 import Modal from '../components/Modal';
@@ -22,7 +22,7 @@ export default function SeasonsView({
   const [editingSeason, setEditingSeason] = useState(null);
   const [viewingSeason, setViewingSeason] = useState(null);
   const [name, setName] = useState('');
-  
+
   // Confirmation state
   const [confirmationMsg, setConfirmationMsg] = useState('');
 
@@ -42,7 +42,7 @@ export default function SeasonsView({
 
   const handleSave = async () => {
     if (!name.trim()) {
-      alert('Please enter a season name.');
+      alert(t('seasons.invalid_name'));
       return;
     }
 
@@ -53,40 +53,38 @@ export default function SeasonsView({
     try {
       if (editingSeason) {
         await onUpdateSeason(editingSeason.id, payload);
-        setConfirmationMsg('Season updated successfully.');
+        setConfirmationMsg(t('seasons.updated_confirm'));
       } else {
         await onAddSeason(payload);
-        setConfirmationMsg(t('common.season_confirm') || '✓ Season added successfully.');
+        setConfirmationMsg(t('common.season_confirm'));
       }
-      
-      // Auto close modal after a brief delay so they see the success message
+
       setTimeout(() => {
         setShowAddModal(false);
         setConfirmationMsg('');
       }, 1000);
     } catch (err) {
-      alert('Error saving season: ' + err.message);
+      alert(t('seasons.save_error') + err.message);
     }
   };
 
   const handleView = (s) => {
     setViewingSeason(s);
     if (setActiveSeasonId) {
-      setActiveSeasonId(s.id); // Set as active season
+      setActiveSeasonId(s.id);
     }
     setShowDetailsModal(true);
   };
 
   // Helper to compute season financials
   const getSeasonStats = (seasonId) => {
-    if (!activeFarmer) return { expenseTotal: 0, incomeTotal: 0, profit: 0, cropText: 'No Crop Listed' };
+    if (!activeFarmer) return { expenseTotal: 0, incomeTotal: 0, profit: 0, cropText: t('seasons.no_crop_listed') };
 
-    const seasonTxs = transactions.filter((t) => t.seasonId === seasonId && t.farmerId === activeFarmer.id);
-    const expenseTotal = seasonTxs.filter((t) => t.type === 'expense').reduce((sum, t) => sum + Number(t.amount), 0);
-    const incomeTotal = seasonTxs.filter((t) => t.type === 'income').reduce((sum, t) => sum + Number(t.amount), 0);
-    
-    // Find crops from transactions and fields
-    const txCrops = seasonTxs.map((t) => t.crop).filter(Boolean);
+    const seasonTxs = transactions.filter((tx) => tx.seasonId === seasonId && tx.farmerId === activeFarmer.id);
+    const expenseTotal = seasonTxs.filter((tx) => tx.type === 'expense').reduce((sum, tx) => sum + Number(tx.amount), 0);
+    const incomeTotal = seasonTxs.filter((tx) => tx.type === 'income').reduce((sum, tx) => sum + Number(tx.amount), 0);
+
+    const txCrops = seasonTxs.map((tx) => tx.crop).filter(Boolean);
     const fieldCrops = fields.filter((f) => f.seasonId === seasonId).map((f) => f.crop).filter(Boolean);
     const allCrops = [...new Set([...txCrops, ...fieldCrops])];
 
@@ -94,25 +92,25 @@ export default function SeasonsView({
       expenseTotal,
       incomeTotal,
       profit: incomeTotal - expenseTotal,
-      cropText: allCrops.join(', ') || 'No Crop Listed'
+      cropText: allCrops.join(', ') || t('seasons.no_crop_listed')
     };
   };
 
-  const sortedSeasons = [...seasons].sort((a, b) => a.order - b.order);
+  const sortedSeasons = [...seasons].sort((a, b) => (a.order ?? a.sortOrder ?? 0) - (b.order ?? b.sortOrder ?? 0));
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header controls bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h3 className="display-font" style={{ fontSize: 18 }}>🌾 {t('common.my_seasons') || 'My Seasons'}</h3>
+          <h3 className="display-font" style={{ fontSize: 18 }}>🌾 {t('seasons.my_seasons')}</h3>
           <p style={{ fontSize: 13, color: 'var(--text-soft)' }}>
-            {t('common.manage_seasons') || 'Manage your farming seasons'}
+            {t('seasons.manage_seasons')}
           </p>
         </div>
 
         <button className="btn btn-primary" onClick={handleOpenAdd}>
-          <Plus size={16} /> {t('common.add_season') || 'Add New Season'}
+          <Plus size={16} /> {t('seasons.add_season')}
         </button>
       </div>
 
@@ -120,10 +118,10 @@ export default function SeasonsView({
       {sortedSeasons.length === 0 ? (
         <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--text-soft)' }}>
           <Calendar size={36} style={{ margin: '0 auto 12px', color: 'var(--text-soft)' }} />
-          <h4 className="display-font" style={{ fontSize: 16 }}>No seasons configured</h4>
-          <p style={{ fontSize: 13, marginTop: 4 }}>Add agricultural seasons to begin tracking financials.</p>
+          <h4 className="display-font" style={{ fontSize: 16 }}>{t('seasons.no_seasons_title')}</h4>
+          <p style={{ fontSize: 13, marginTop: 4 }}>{t('seasons.no_seasons_desc')}</p>
           <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={handleOpenAdd}>
-            Add First Season
+            {t('seasons.add_first')}
           </button>
         </div>
       ) : (
@@ -145,17 +143,17 @@ export default function SeasonsView({
                 }}
               >
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <h4 className="display-font" style={{ fontSize: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <h4 className="display-font" style={{ fontSize: 16, display: 'flex', alignItems: 'center', gap: 6, wordBreak: 'break-word' }}>
                       <span>🌾</span> {s.name}
                     </h4>
                     {isActive && (
                       <span className="badge badge-success" style={{ fontSize: 9, padding: '2px 6px' }}>
-                        Active
+                        {t('seasons.active')}
                       </span>
                     )}
                   </div>
-                  
+
                   {/* Crops Cultivated */}
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--primary-dark)', marginTop: 8 }}>
                     {cropText}
@@ -172,11 +170,11 @@ export default function SeasonsView({
                     gap: 6
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                      <span style={{ color: 'var(--text-soft)' }}>Expenses:</span>
+                      <span style={{ color: 'var(--text-soft)' }}>{t('seasons.expenses')}</span>
                       <strong className="mono-font" style={{ color: 'var(--danger)' }}>{fmt(expenseTotal)}</strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, borderTop: '1px solid var(--line)', paddingTop: 6 }}>
-                      <span style={{ color: 'var(--text-soft)' }}>Income:</span>
+                      <span style={{ color: 'var(--text-soft)' }}>{t('seasons.income')}</span>
                       <strong className="mono-font" style={{ color: 'var(--positive)' }}>{fmt(incomeTotal)}</strong>
                     </div>
                   </div>
@@ -191,11 +189,11 @@ export default function SeasonsView({
                   paddingTop: 10,
                   marginTop: 4
                 }}>
-                  <button className="btn" style={{ padding: '4px 8px', fontSize: 11, height: 28 }} onClick={() => handleView(s)}>
-                    <Eye size={12} /> {t('common.see_details') || 'View'}
+                  <button className="btn" style={{ padding: '4px 8px', fontSize: 11, minHeight: 30 }} onClick={() => handleView(s)}>
+                    <Eye size={12} /> {t('common.see_details')}
                   </button>
-                  <button className="btn" style={{ padding: '4px 8px', fontSize: 11, height: 28 }} onClick={() => handleOpenEdit(s)}>
-                    <Pencil size={12} /> {t('common.edit') || 'Edit'}
+                  <button className="btn" style={{ padding: '4px 8px', fontSize: 11, minHeight: 30 }} onClick={() => handleOpenEdit(s)}>
+                    <Pencil size={12} /> {t('common.edit')}
                   </button>
                 </div>
               </div>
@@ -207,7 +205,7 @@ export default function SeasonsView({
       {/* Add / Edit Season Form Modal */}
       <Modal
         isOpen={showAddModal}
-        title={editingSeason ? t('common.edit') || 'Edit Season' : t('common.add_season') || 'Add New Season'}
+        title={editingSeason ? t('seasons.edit_season') : t('seasons.add_season')}
         onClose={() => setShowAddModal(false)}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -226,11 +224,11 @@ export default function SeasonsView({
           ) : (
             <>
               <div>
-                <span className="form-label">Season Name *</span>
+                <span className="form-label">{t('seasons.season_name')} *</span>
                 <input
                   className="form-input"
                   style={{ borderRadius: 'var(--radius-md)' }}
-                  placeholder="e.g. Kharif 2026"
+                  placeholder={t('seasons.season_name_placeholder')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -241,7 +239,7 @@ export default function SeasonsView({
                   {t('common.cancel')}
                 </button>
                 <button className="btn btn-primary" onClick={handleSave}>
-                  {t('common.save_season') || 'Save Season'}
+                  {t('seasons.save_season')}
                 </button>
               </div>
             </>
@@ -261,21 +259,21 @@ export default function SeasonsView({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
-                <span className="form-label" style={{ marginBottom: 4 }}>Crops Cultivated</span>
+                <span className="form-label" style={{ marginBottom: 4 }}>{t('seasons.crops_cultivated')}</span>
                 <strong style={{ fontSize: 16 }}>{cropText}</strong>
               </div>
 
               <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ color: 'var(--text-soft)' }}>Total Expenses:</span>
+                  <span style={{ color: 'var(--text-soft)' }}>{t('seasons.total_expenses')}</span>
                   <strong style={{ fontSize: 15, color: 'var(--danger)' }}>{fmt(expenseTotal)}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ color: 'var(--text-soft)' }}>Total Income:</span>
+                  <span style={{ color: 'var(--text-soft)' }}>{t('seasons.total_income')}</span>
                   <strong style={{ fontSize: 15, color: 'var(--positive)' }}>{fmt(incomeTotal)}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-                  <span style={{ fontWeight: 700 }}>Profit:</span>
+                  <span style={{ fontWeight: 700 }}>{t('seasons.profit')}</span>
                   <strong style={{ fontSize: 16, color: profit >= 0 ? 'var(--positive)' : 'var(--danger)' }}>
                     {profit >= 0 ? '' : '−'}{fmt(Math.abs(profit))}
                   </strong>
@@ -291,11 +289,11 @@ export default function SeasonsView({
                       setShowDetailsModal(false);
                     }}
                   >
-                    Set as Active Season
+                    {t('seasons.set_active')}
                   </button>
                 )}
                 <button className="btn btn-secondary" onClick={() => setShowDetailsModal(false)}>
-                  Close
+                  {t('common.close')}
                 </button>
               </div>
             </div>

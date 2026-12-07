@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { AlertTriangle, Tag, Calendar, Info } from 'lucide-react';
+import { useMemo } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { useTranslation } from '../context/LanguageContext';
 import TransactionCard from '../components/TransactionCard';
 import EmptyState from '../components/EmptyState';
 import InsightCard from '../components/InsightCard';
@@ -13,30 +14,38 @@ export default function UnusualView({
   CATEGORIES,
   fmt
 }) {
+  const { t } = useTranslation();
+
   // 1. Get current season unusual expenses
   const unusualTxs = useMemo(() => {
     if (!activeSeason || !activeFarmer) return [];
     return transactions.filter(
-      (t) => t.type === 'expense' && t.seasonId === activeSeason.id && t.farmerId === activeFarmer.id && t.unusual
+      (tx) => tx.type === 'expense' && tx.seasonId === activeSeason.id && tx.farmerId === activeFarmer.id && tx.unusual
     );
   }, [transactions, activeSeason, activeFarmer]);
 
   // 2. Count unusual flags per category to detect repeated ones
   const repeatUnusual = useMemo(() => {
     const counts = {};
-    unusualTxs.forEach((t) => {
-      counts[t.category] = (counts[t.category] || 0) + 1;
+    unusualTxs.forEach((tx) => {
+      counts[tx.category] = (counts[tx.category] || 0) + 1;
     });
     return Object.keys(counts).filter((cat) => counts[cat] >= 2);
   }, [unusualTxs]);
+
+  const getCategoryLabel = (cat) => {
+    const k = `categories.${cat}`;
+    const v = t(k);
+    return v !== k ? v : (CATEGORIES[cat]?.label || cat);
+  };
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
       <div>
-        <h3 className="display-font" style={{ fontSize: 18, marginBottom: 4 }}>Unusual Operational Outliers</h3>
+        <h3 className="display-font" style={{ fontSize: 18, marginBottom: 4 }}>{t('outliers.title')}</h3>
         <p style={{ fontSize: 13, color: 'var(--text-soft)' }}>
-          Review costs that were manually flagged as unusual anomalies during tracking in {activeSeason?.name}.
+          {t('outliers.subtitle', { season: activeSeason?.name || '' })}
         </p>
       </div>
 
@@ -45,7 +54,9 @@ export default function UnusualView({
         <InsightCard
           type="danger"
           icon={AlertTriangle}
-          text={`Repeated Outliers: The categories [${repeatUnusual.map(k => CATEGORIES[k]?.label || k).join(', ')}] have been flagged as unusual multiple times this season. Please inspect these sectors for cost leakages.`}
+          text={t('outliers.repeat_warning', {
+            categories: repeatUnusual.map((k) => getCategoryLabel(k)).join(', ')
+          })}
         />
       )}
 
@@ -53,8 +64,8 @@ export default function UnusualView({
       {unusualTxs.length === 0 ? (
         <EmptyState
           icon={AlertTriangle}
-          title="⚠️ No unusual costs logged"
-          description="Operational outliers are expenses that differ significantly from standard costs. You can flag them inside the expense creation form."
+          title={`⚠️ ${t('outliers.empty_title')}`}
+          description={t('outliers.empty_desc')}
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

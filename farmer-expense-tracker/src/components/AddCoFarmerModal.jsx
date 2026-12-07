@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { UserPlus, X } from 'lucide-react';
+import { useTranslation } from '../context/LanguageContext';
 
 export default function AddCoFarmerModal({
   activeFarmer,
@@ -9,6 +10,7 @@ export default function AddCoFarmerModal({
   REGION_OPTIONS = [],
   SCALE_OPTIONS = []
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [farmName, setFarmName] = useState(activeFarmer ? activeFarmer.farmName : '');
   const [role, setRole] = useState('Co-Farmer');
@@ -20,9 +22,15 @@ export default function AddCoFarmerModal({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
+  const optLabel = (group, val) => {
+    const k = `options.${group}.${val}`;
+    const res = t(k);
+    return res !== k ? res : val;
+  };
+
   const submit = () => {
     if (!name.trim()) {
-      alert('Please enter a name.');
+      alert(t('co_farmer.name_required'));
       return;
     }
     const finalCategory = category === 'OTHER' ? customCategory.trim() : category;
@@ -72,7 +80,7 @@ export default function AddCoFarmerModal({
           backgroundColor: 'var(--bg-dark)'
         }}>
           <h3 className="display-font" style={{ fontSize: 16, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <UserPlus size={16} color="var(--primary)" /> Add Co-Farmer Profile
+            <UserPlus size={16} color="var(--primary)" /> {t('co_farmer.modal_title')}
           </h3>
           <button
             className="btn touch-target"
@@ -87,7 +95,7 @@ export default function AddCoFarmerModal({
               cursor: 'pointer'
             }}
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={t('common.close')}
           >
             <X size={18} />
           </button>
@@ -96,49 +104,49 @@ export default function AddCoFarmerModal({
         <div style={{ padding: 18, overflowY: 'auto', WebkitOverflowScrolling: 'touch', maxHeight: 'calc(80dvh)' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
-              <span className="form-label">Co-Farmer Name *</span>
-              <input className="form-input" placeholder="Enter farmer name..." value={name} onChange={(e) => setName(e.target.value)} />
+              <span className="form-label">{t('co_farmer.name_label')}</span>
+              <input className="form-input" placeholder={t('co_farmer.name_placeholder')} value={name} onChange={(e) => setName(e.target.value)} />
             </div>
 
             <div>
-              <span className="form-label">Farm Plot Name</span>
-              <input className="form-input" placeholder="Enter farm plot name..." value={farmName} onChange={(e) => setFarmName(e.target.value)} />
+              <span className="form-label">{t('co_farmer.farm_name_label')}</span>
+              <input className="form-input" placeholder={t('co_farmer.farm_name_placeholder')} value={farmName} onChange={(e) => setFarmName(e.target.value)} />
             </div>
 
             <div className="form-row-2col">
               <div>
-                <span className="form-label">Role</span>
+                <span className="form-label">{t('co_farmer.role_label')}</span>
                 <select className="form-select" value={role} onChange={(e) => setRole(e.target.value)}>
-                  <option value="Co-Farmer">Co-Farmer</option>
-                  <option value="Partner / Investor">Partner / Investor</option>
-                  <option value="Landowner">Landowner</option>
-                  <option value="Labor Partner">Labor Partner</option>
+                  <option value="Co-Farmer">{optLabel('roles', 'Co-Farmer')}</option>
+                  <option value="Partner / Investor">{optLabel('roles', 'Partner / Investor')}</option>
+                  <option value="Landowner">{optLabel('roles', 'Landowner')}</option>
+                  <option value="Labor Partner">{optLabel('roles', 'Labor Partner')}</option>
                 </select>
               </div>
 
               <div>
-                <span className="form-label">Equity / Cost Share %</span>
+                <span className="form-label">{t('co_farmer.equity_label')}</span>
                 <input className="form-input" type="number" inputMode="numeric" min="0" max="100" placeholder="e.g. 50" value={equity} onChange={(e) => setEquity(e.target.value)} />
               </div>
             </div>
 
             <div>
-              <span className="form-label">Crop Category / Farming Type</span>
+              <span className="form-label">{t('co_farmer.category_label')}</span>
               <select className="form-select" value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">Select Category...</option>
+                <option value="">{t('co_farmer.select_category')}</option>
                 {CATEGORY_OPTIONS.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{optLabel('categories', c)}</option>
                 ))}
-                <option value="OTHER">+ Enter Custom Category...</option>
+                <option value="OTHER">{t('co_farmer.custom_category_option')}</option>
               </select>
             </div>
 
             {category === 'OTHER' && (
               <div>
-                <span className="form-label">Custom Farming Category</span>
+                <span className="form-label">{t('co_farmer.custom_category_label')}</span>
                 <input
                   className="form-input"
-                  placeholder="e.g. Sugarcane & Organic Herbs"
+                  placeholder={t('co_farmer.custom_category_placeholder')}
                   value={customCategory}
                   onChange={(e) => setCustomCategory(e.target.value)}
                 />
@@ -147,21 +155,21 @@ export default function AddCoFarmerModal({
 
             <div className="form-row-2col">
               <div>
-                <span className="form-label">Region / Zone</span>
+                <span className="form-label">{t('co_farmer.region_label')}</span>
                 <select className="form-select" value={region} onChange={(e) => setRegion(e.target.value)}>
-                  <option value="">Select Region...</option>
+                  <option value="">{t('co_farmer.select_region')}</option>
                   {REGION_OPTIONS.map((r) => (
-                    <option key={r} value={r}>{r}</option>
+                    <option key={r} value={r}>{optLabel('regions', r)}</option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <span className="form-label">Holding Scale</span>
+                <span className="form-label">{t('co_farmer.scale_label')}</span>
                 <select className="form-select" value={scale} onChange={(e) => setScale(e.target.value)}>
-                  <option value="">Select Scale...</option>
+                  <option value="">{t('co_farmer.select_scale')}</option>
                   {SCALE_OPTIONS.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}>{optLabel('scales', s)}</option>
                   ))}
                 </select>
               </div>
@@ -169,11 +177,11 @@ export default function AddCoFarmerModal({
 
             <div className="form-row-2col">
               <div>
-                <span className="form-label">Phone</span>
+                <span className="form-label">{t('co_farmer.phone_label')}</span>
                 <input className="form-input" placeholder="+91 98765 00000" value={phone} onChange={(e) => setPhone(e.target.value)} />
               </div>
               <div>
-                <span className="form-label">Email</span>
+                <span className="form-label">{t('co_farmer.email_label')}</span>
                 <input className="form-input" placeholder="farmer@kisan.in" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
             </div>
@@ -184,7 +192,7 @@ export default function AddCoFarmerModal({
               onClick={submit}
               disabled={!name.trim()}
             >
-              Add Co-Farmer
+              {t('co_farmer.submit_btn')}
             </button>
           </div>
         </div>

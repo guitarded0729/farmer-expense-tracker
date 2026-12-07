@@ -34,7 +34,7 @@ export default function SettingsView({
   openAddPlotModal,
   setOpenAddPlotModal
 }) {
-  const { t, lang, setLang } = useTranslation();
+  const { t, lang, setLang, languages } = useTranslation();
 
   // Profile Form States
   const [name, setName] = useState(activeFarmer?.name || '');
@@ -65,7 +65,7 @@ export default function SettingsView({
 
   const handleSaveProfile = async () => {
     if (!name.trim() || !farmName.trim()) {
-      alert('Please fill out all required fields.');
+      alert(t('settings.fill_required'));
       return;
     }
 
@@ -115,11 +115,11 @@ export default function SettingsView({
 
   const handleSaveField = () => {
     if (!fieldName.trim()) {
-      alert('Please enter a field name.');
+      alert(t('fields.invalid_name'));
       return;
     }
     if (!fieldArea || isNaN(fieldArea) || Number(fieldArea) <= 0) {
-      alert('Please enter a valid area size.');
+      alert(t('fields.invalid_area'));
       return;
     }
 
@@ -207,7 +207,7 @@ export default function SettingsView({
       <div>
         <h3 className="display-font" style={{ fontSize: 20 }}>⚙️ {t('nav.settings')}</h3>
         <p style={{ fontSize: 13, color: 'var(--text-soft)' }}>
-          {t('settings.reset_desc').replace('Resetting the database will permanently delete all transaction records, budgets, field plots, and seasons.', 'Manage farm preferences, language, profiles and agricultural field plots.')}
+          {t('settings.subtitle')}
         </p>
       </div>
 
@@ -217,45 +217,33 @@ export default function SettingsView({
           🌐 {t('settings.language')}
         </h4>
         <p style={{ fontSize: 13, color: 'var(--text-soft)', marginBottom: 14 }}>
-          Select your preferred language / अपनी पसंदीदा भाषा चुनें:
+          {t('settings.language_prompt')}
         </p>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <button
-            style={{
-              flex: 1,
-              padding: '14px 16px',
-              fontSize: 16,
-              fontWeight: 700,
-              borderRadius: 'var(--radius-md)',
-              border: '2px solid',
-              cursor: 'pointer',
-              backgroundColor: lang === 'en' ? 'var(--primary-soft)' : 'var(--surface)',
-              borderColor: lang === 'en' ? 'var(--primary)' : 'var(--line)',
-              color: lang === 'en' ? 'var(--primary-dark)' : 'var(--text-soft)',
-              transition: 'all 0.2s ease'
-            }}
-            onClick={() => setLang('en')}
-          >
-            English
-          </button>
-          <button
-            style={{
-              flex: 1,
-              padding: '14px 16px',
-              fontSize: 16,
-              fontWeight: 700,
-              borderRadius: 'var(--radius-md)',
-              border: '2px solid',
-              cursor: 'pointer',
-              backgroundColor: lang === 'hi' ? 'var(--primary-soft)' : 'var(--surface)',
-              borderColor: lang === 'hi' ? 'var(--primary)' : 'var(--line)',
-              color: lang === 'hi' ? 'var(--primary-dark)' : 'var(--text-soft)',
-              transition: 'all 0.2s ease'
-            }}
-            onClick={() => setLang('hi')}
-          >
-            हिन्दी (Hindi)
-          </button>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+          {languages.map((language) => {
+            const selected = lang === language.code;
+            return (
+              <button
+                key={language.code}
+                type="button"
+                aria-pressed={selected}
+                style={{
+                  padding: '14px 16px',
+                  fontSize: 16,
+                  fontWeight: 700,
+                  borderRadius: 'var(--radius-md)',
+                  border: `2px solid ${selected ? 'var(--primary)' : 'var(--line)'}`,
+                  cursor: 'pointer',
+                  backgroundColor: selected ? 'var(--primary-soft)' : 'var(--surface)',
+                  color: selected ? 'var(--primary-dark)' : 'var(--text-soft)',
+                  transition: 'all 0.2s ease'
+                }}
+                onClick={() => setLang(language.code)}
+              >
+                {language.fullLabel}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -276,7 +264,7 @@ export default function SettingsView({
 
         {fields.length === 0 ? (
           <p style={{ textAlign: 'center', color: 'var(--text-soft)', fontSize: 13, margin: '20px 0' }}>
-            No fields mapped yet. Add plots to associate them with your expenses.
+            {t('settings.no_fields_hint')}
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -296,7 +284,7 @@ export default function SettingsView({
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 14 }}>{f.name}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-soft)', marginTop: 2 }}>
-                    🌾 {f.crop || 'No Crop'} • 📐 {f.area} {t(`fields.${f.areaUnit || 'acres'}`) || f.areaUnit || 'acres'}
+                    🌾 {f.crop || t('home.no_crop')} • 📐 {f.area} {t(`fields.${f.areaUnit || 'acres'}`) || f.areaUnit || 'acres'}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
@@ -343,17 +331,19 @@ export default function SettingsView({
             <div>
               <span className="form-label">{t('onboarding.role')}</span>
               <select className="form-select" style={{ borderRadius: 'var(--radius-md)' }} value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="Primary Operator">Primary Operator</option>
-                <option value="Co-Farmer">Co-Farmer</option>
-                <option value="Partner / Investor">Partner / Investor</option>
-                <option value="Landowner">Landowner</option>
+                <option value="Primary Operator">{t('options.roles.Primary Operator')}</option>
+                <option value="Co-Farmer">{t('options.roles.Co-Farmer')}</option>
+                <option value="Partner / Investor">{t('options.roles.Partner / Investor')}</option>
+                <option value="Landowner">{t('options.roles.Landowner')}</option>
               </select>
             </div>
             <div>
               <span className="form-label">{t('onboarding.holding')}</span>
               <select className="form-select" style={{ borderRadius: 'var(--radius-md)' }} value={scale} onChange={(e) => setScale(e.target.value)}>
                 {SCALE_OPTIONS.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>
+                    {t(`options.scales.${s}`) !== `options.scales.${s}` ? t(`options.scales.${s}`) : s}
+                  </option>
                 ))}
               </select>
             </div>
@@ -364,7 +354,9 @@ export default function SettingsView({
               <span className="form-label">{t('onboarding.region')}</span>
               <select className="form-select" style={{ borderRadius: 'var(--radius-md)' }} value={region} onChange={(e) => setRegion(e.target.value)}>
                 {REGION_OPTIONS.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                  <option key={r} value={r}>
+                    {t(`options.regions.${r}`) !== `options.regions.${r}` ? t(`options.regions.${r}`) : r}
+                  </option>
                 ))}
               </select>
             </div>
@@ -372,9 +364,11 @@ export default function SettingsView({
               <span className="form-label">{t('onboarding.category')}</span>
               <select className="form-select" style={{ borderRadius: 'var(--radius-md)' }} value={category} onChange={(e) => setCategory(e.target.value)}>
                 {CATEGORY_OPTIONS.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>
+                    {t(`options.categories.${c}`) !== `options.categories.${c}` ? t(`options.categories.${c}`) : c}
+                  </option>
                 ))}
-                <option value="OTHER">Enter Custom Category...</option>
+                <option value="OTHER">{t('onboarding.custom_category_option')}</option>
               </select>
             </div>
           </div>
@@ -409,7 +403,7 @@ export default function SettingsView({
             onClick={handleSaveProfile}
             disabled={saving}
           >
-            <Save size={16} /> {saving ? 'Saving...' : t('common.save')}
+            <Save size={16} /> {saving ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </div>
@@ -533,16 +527,16 @@ export default function SettingsView({
       {/* Season CRUD Modal Form */}
       <Modal
         isOpen={showSeasonModal}
-        title={editingSeason ? '✏️ Edit Season Details' : '➕ Add Season'}
+        title={editingSeason ? `✏️ ${t('seasons.edit_season')}` : `➕ ${t('seasons.add_season')}`}
         onClose={() => setShowSeasonModal(false)}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
-            <span className="form-label">Season Name *</span>
+            <span className="form-label">{t('seasons.season_name')} *</span>
             <input
               className="form-input"
               style={{ borderRadius: 'var(--radius-md)' }}
-              placeholder="e.g. Kharif 2026"
+              placeholder={t('seasons.season_name_placeholder')}
               value={seasonName}
               onChange={(e) => setSeasonName(e.target.value)}
             />
@@ -550,10 +544,10 @@ export default function SettingsView({
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
             <button className="btn" onClick={() => setShowSeasonModal(false)}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="btn btn-primary" onClick={handleSaveSeason}>
-              Save Season
+              {t('seasons.save_season')}
             </button>
           </div>
         </div>
@@ -565,26 +559,26 @@ export default function SettingsView({
         return (
           <Modal
             isOpen={showSeasonDetailsModal}
-            title={`🌾 Season Details: ${viewingSeason.name}`}
+            title={`🌾 ${t('seasons.details_title', { name: viewingSeason.name })}`}
             onClose={() => setShowSeasonDetailsModal(false)}
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
-                <span className="form-label" style={{ marginBottom: 4 }}>Crop Cultivated</span>
+                <span className="form-label" style={{ marginBottom: 4 }}>{t('seasons.crops_cultivated')}</span>
                 <strong style={{ fontSize: 16 }}>{cropText}</strong>
               </div>
 
               <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ color: 'var(--text-soft)' }}>Expenses:</span>
+                  <span style={{ color: 'var(--text-soft)' }}>{t('seasons.expenses')}</span>
                   <strong style={{ fontSize: 15, color: 'var(--danger)' }}>₹{expenseTotal.toLocaleString('en-IN')}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ color: 'var(--text-soft)' }}>Income:</span>
+                  <span style={{ color: 'var(--text-soft)' }}>{t('seasons.income')}</span>
                   <strong style={{ fontSize: 15, color: 'var(--positive)' }}>₹{incomeTotal.toLocaleString('en-IN')}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-                  <span style={{ fontWeight: 700 }}>Profit:</span>
+                  <span style={{ fontWeight: 700 }}>{t('seasons.profit')}</span>
                   <strong style={{ fontSize: 16, color: profit >= 0 ? 'var(--positive)' : 'var(--danger)' }}>
                     {profit >= 0 ? '' : '−'}₹{Math.abs(profit).toLocaleString('en-IN')}
                   </strong>
@@ -593,7 +587,7 @@ export default function SettingsView({
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
                 <button className="btn btn-primary" onClick={() => setShowSeasonDetailsModal(false)}>
-                  Close
+                  {t('common.close')}
                 </button>
               </div>
             </div>

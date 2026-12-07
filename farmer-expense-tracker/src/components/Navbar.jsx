@@ -10,7 +10,7 @@ export default function Navbar({
   onOpenShareModal,
   onMenuToggle
 }) {
-  const { t, lang, setLang } = useTranslation();
+  const { t, lang, setLang, languages } = useTranslation();
 
   const getPageTitle = (tab) => {
     switch (tab) {
@@ -30,7 +30,7 @@ export default function Navbar({
       case 'prediction':
         return `🔮 ${t('prediction.heading') || 'AI Forecast'}`;
       case 'unusual':
-        return `⚠️ Outliers`;
+        return `⚠️ ${t('nav.outliers') || 'Outliers'}`;
       case 'analytics':
       case 'reports':
         return `📈 ${t('nav.reports') || 'Reports'}`;
@@ -71,7 +71,7 @@ export default function Navbar({
             alignItems: 'center',
             justifyContent: 'center'
           }}
-          aria-label="Open Navigation Menu"
+          aria-label={t('nav.open_menu')}
           onClick={onMenuToggle}
         >
           <Menu size={22} />
@@ -115,11 +115,12 @@ export default function Navbar({
             touchAction: 'manipulation'
           }}
           value={lang}
-          aria-label="Switch Language / भाषा बदलें"
+          aria-label={t('navbar.switch_language')}
           onChange={(e) => setLang(e.target.value)}
         >
-          <option value="en">EN</option>
-          <option value="hi">हिन्दी</option>
+          {languages.map((language) => (
+            <option key={language.code} value={language.code}>{language.shortLabel}</option>
+          ))}
         </select>
 
         {/* Mobile profile switcher if multiple farmers exist */}
@@ -128,7 +129,7 @@ export default function Navbar({
             <select
               className="form-select"
               style={{
-                width: 90,
+                width: 115,
                 height: 38,
                 padding: '4px 20px 4px 6px',
                 fontSize: 11,
@@ -137,57 +138,46 @@ export default function Navbar({
               }}
               value={activeFarmer.id}
               onChange={(e) => onSelectFarmer(e.target.value)}
-              aria-label="Switch Farmer Profile"
+              aria-label={t('navbar.switch_farmer') || 'Switch Farmer Profile'}
             >
-              {farmers.map((f) => (
-                <option key={f.id} value={f.id}>
-                  👨‍🌾 {f.name.split(' ')[0]}
-                </option>
-              ))}
+              {farmers.map((f) => {
+                const displayName = (f.name || '').trim() || t('common.unnamed_farmer') || 'Unnamed Farmer';
+                return (
+                  <option key={f.id} value={f.id}>
+                    👨‍🌾 {displayName.split(/\s+/)[0]}
+                  </option>
+                );
+              })}
             </select>
           </div>
         )}
 
-        {/* Desktop Farmer Active Plot Switcher */}
-        {activeFarmer && farmers.length > 0 && (
-          <div className="nav-desktop-profile" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
-            {farmers.filter((f) => f.farmName === activeFarmer.farmName).length > 1 ? (
-              <>
-                <select
-                  className="form-select"
-                  style={{ padding: '4px 10px', fontSize: 13, width: 180, height: 36, borderRadius: 'var(--radius-md)' }}
-                  value={activeFarmer.id}
-                  onChange={(e) => onSelectFarmer(e.target.value)}
-                  aria-label="Select Farm Profile"
-                >
-                  {farmers.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      🌾 {f.farmName}
-                    </option>
-                  ))}
-                </select>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: 10, color: 'var(--text-soft)', lineHeight: 1.2, marginRight: 4 }}>
-                  {farmers
-                    .filter((f) => f.farmName === activeFarmer.farmName)
-                    .map((f) => (
-                      <span key={f.id} style={{ whiteSpace: 'nowrap' }}>
-                        {f.name} — {f.role}
-                      </span>
-                    ))}
-                </div>
-              </>
-            ) : (
+        {/* Desktop Farmer & Plot Switcher */}
+        {activeFarmer && farmers.length > 0 && (() => {
+          const activeFarmName = (activeFarmer.farmName || '').trim();
+          const normalizedActiveFarm = activeFarmName.toLowerCase();
+          const associatedFarmers = activeFarmName
+            ? farmers.filter((f) => (f.farmName || '').trim().toLowerCase() === normalizedActiveFarm)
+            : [activeFarmer];
+
+          return (
+            <div className="nav-desktop-profile" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <select
                   className="form-select"
-                  style={{ padding: '4px 10px', fontSize: 13, width: 260, height: 36, borderRadius: 'var(--radius-md)' }}
+                  style={{ padding: '4px 28px 4px 10px', fontSize: 13, minWidth: 190, maxWidth: 260, width: 'auto', height: 36, borderRadius: 'var(--radius-md)', fontWeight: 600 }}
                   value={activeFarmer.id}
                   onChange={(e) => onSelectFarmer(e.target.value)}
-                  aria-label="Select Farm Profile"
+                  aria-label={t('navbar.select_farmer') || 'Select Farmer / Co-Farmer Profile'}
                 >
                   {farmers.map((f) => {
-                    const associated = farmers.filter((x) => x.farmName === f.farmName);
-                    const label = associated.length > 1 ? `🌾 ${f.farmName}` : `🌾 ${f.farmName} — ${f.name}`;
+                    const farmerName = (f.name || '').trim() || t('common.unnamed_farmer') || 'Unnamed Farmer';
+                    const roleText = (f.role || '').trim();
+                    const plotText = (f.farmName || '').trim();
+                    const isSameFarm = plotText.toLowerCase() === normalizedActiveFarm;
+                    const label = associatedFarmers.length > 1 && isSameFarm
+                      ? `👨‍🌾 ${farmerName}${roleText ? ` (${roleText})` : ''}`
+                      : `👨‍🌾 ${farmerName}${plotText ? ` — ${plotText}` : ''}`;
                     return (
                       <option key={f.id} value={f.id}>
                         {label}
@@ -195,13 +185,31 @@ export default function Navbar({
                     );
                   })}
                 </select>
-                <span style={{ fontSize: 11, color: 'var(--text-soft)', whiteSpace: 'nowrap' }}>
-                  ({activeFarmer.role})
-                </span>
+                {activeFarmer.role && (
+                  <span style={{ fontSize: 11, color: 'var(--text-soft)', whiteSpace: 'nowrap' }}>
+                    ({activeFarmer.role})
+                  </span>
+                )}
               </div>
-            )}
-          </div>
-        )}
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, fontSize: 11, color: 'var(--text-soft)', lineHeight: 1.2, marginRight: 4, flexWrap: 'wrap' }}>
+                {activeFarmName && (
+                  <span style={{ whiteSpace: 'nowrap', fontWeight: 600, color: 'var(--primary-dark)' }}>
+                    🌾 {activeFarmName}
+                  </span>
+                )}
+                {associatedFarmers.length > 1 && (
+                  <span style={{ whiteSpace: 'nowrap' }}>
+                    <Users size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+                    {associatedFarmers
+                      .map((f) => (f.name || '').trim() || t('common.unnamed_farmer') || 'Unnamed Farmer')
+                      .join(', ')}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {onOpenShareModal && (
           <button 
@@ -215,9 +223,9 @@ export default function Navbar({
               minWidth: 44
             }} 
             onClick={onOpenShareModal}
-            aria-label="Share farm access"
+            aria-label={t('navbar.share_farm')}
           >
-            <Share2 size={14} /> <span className="desktop-only">Share</span>
+            <Share2 size={14} /> <span className="desktop-only">{t('nav.share')}</span>
           </button>
         )}
       </div>
